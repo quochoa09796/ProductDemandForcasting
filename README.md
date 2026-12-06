@@ -29,8 +29,10 @@ flowchart TD
     E --> F["Tập Train, Valid (CV), Test (parquet)"]
     C --> D["Bước 3: EDA_pipeline.ipynb"]
     F --> D
-    F --> G["Bước 4: Modeling_pipeline.ipynb"]
-    G --> H["MLOps Artifacts: models/runs/<run_id>/ (model.txt, metadata.json, metrics)"]
+    F --> G["Bước 4: src/modeling (train, experiments) + Modeling_pipeline.ipynb"]
+    G --> H["Mỗi lần chạy: models/runs/<run_id>/ (model.txt, metadata.json, metrics)"]
+    G --> I["Readiness gate → refit → đánh giá Test một lần (src/modeling/final.py)"]
+    I --> J["Mô hình triển khai: models/final/ + reports/modeling/"]
 ```
 
 ---
@@ -53,12 +55,13 @@ Tập trung làm sáng tỏ bản chất chuỗi thời gian bán lẻ để đ�
 ### ⚙️ 3.2. `FeatureEngineering_pipeline.ipynb` – Kỹ Thuật Tạo Đặc Trưng
 Khắc phục hoàn toàn tình trạng chạy quá 45 phút và nghẽn RAM >12GB của file cũ bằng **Vectorization** và **Groupby trực tiếp**:
 - **Nguyên tắc chống rò rỉ dữ liệu (Preventing Data Leakage):** Mọi đặc trưng chuỗi thời gian đều bắt buộc trễ ít nhất 28 ngày (`shift >= 28`) để đảm bảo mô hình không "nhìn thấy trước" doanh số của chu kỳ dự báo.
-- **48 Đặc Trưng Đầu Vào (`FEATURE_COLS`, trong 55 cột của parquet):**
-  1. **Nhóm Lịch & Thời gian (Calendar):** `week_number`, `day_of_month`, `day_of_week`, `is_weekend`, `season`, `month_start`, `month_end`, `quarter_start`, `quarter_end`, `year_start`, `year_end`, `has_event`.
-  2. **Nhóm Giá bán (Price - Điểm mới bổ sung):** `sell_price`, `price_max`, `price_mean`, `price_norm` (giá hiện tại / giá max), `price_rel_mean` (giá hiện tại / giá TB), `price_change_w` (% đổi giá sau 7 ngày), `price_nunique`.
-  3. **Nhóm Trễ Lịch Sử (Lags):** Các độ trễ bội số của 7: `lag_28`, `lag_35`, `lag_42`, `lag_49`, `lag_56`, `lag_63`, `lag_70`.
-  4. **Nhóm Thống Kê Trượt (Rolling Statistics):** Trung bình và độ lệch chuẩn trượt trên chuỗi dịch 28 ngày: `roll_mean_7`, `roll_std_7`, `roll_mean_14`, `roll_std_14`, `roll_mean_28`, `roll_std_28`, `roll_mean_56`, `roll_std_56`.
-  5. **Đặc trưng độ đều đặn & EWM:** `nonzero_ratio_28` (tỷ lệ ngày có bán trong tháng), `ewm_sales_28` (trung bình hàm mũ `alpha=0.10`).
+- **48 Đặc Trưng Đầu Vào (`FEATURE_COLS`, trong 55 cột của parquet = 48 đặc trưng + `sales` + 6 cột metadata):**
+  0. **Nhóm Định danh (5):** `item_id`, `dept_id`, `cat_id`, `store_id`, `state_id` (kiểu `category`; `store_id`, `state_id` là hằng số khi chỉ chạy CA_1).
+  1. **Nhóm Lịch, Sự kiện & SNAP (19):** `month`, `year`, `event_name_1`, `event_type_1`, `event_name_2`, `event_type_2`, `snap`, `week_number`, `day_of_month`, `day_of_week`, `is_weekend`, `month_start`, `month_end`, `quarter_start`, `quarter_end`, `year_start`, `year_end`, `season`, `has_event`.
+  2. **Nhóm Giá bán (7, tính lũy tiến nhân quả ≤ t):** `sell_price`, `price_max`, `price_mean`, `price_norm` (giá hiện tại / giá max), `price_rel_mean` (giá hiện tại / giá TB), `price_change_w` (% đổi giá sau 7 ngày), `price_nunique`.
+  3. **Nhóm Trễ Lịch Sử (Lags, 7):** Các độ trễ bội số của 7: `lag_28`, `lag_35`, `lag_42`, `lag_49`, `lag_56`, `lag_63`, `lag_70`.
+  4. **Nhóm Thống Kê Trượt (Rolling Statistics, 8):** Trung bình và độ lệch chuẩn trượt trên chuỗi dịch 28 ngày: `roll_mean_7`, `roll_std_7`, `roll_mean_14`, `roll_std_14`, `roll_mean_28`, `roll_std_28`, `roll_mean_56`, `roll_std_56`.
+  5. **Đặc trưng độ đều đặn & EWM (2):** `nonzero_ratio_28` (tỷ lệ ngày có bán trong tháng), `ewm_sales_28` (trung bình hàm mũ `alpha=0.10`).
 - **Phân chia tập dữ liệu theo thời gian (Time-Based Splitting):**
   - **Train Set:** 4.404.119 dòng (từ `2011-04-09` đến `2016-03-27`).
   - **Validation Set (CV):** 85.346 dòng (28 ngày từ `2016-03-28` đến `2016-04-24`).
@@ -80,6 +83,17 @@ Khắc phục hoàn toàn tình trạng chạy quá 45 phút và nghẽn RAM >12
 | `src/modeling/experiments.py` | So sánh objective, ablation M0–M5/L1–L4, training window. |
 | `src/modeling/error_analysis.py` | Lỗi theo horizon, department, demand class (chỉ dùng lịch sử ≤ origin), bias, zero, importance. |
 | `src/modeling/final.py` | Readiness gate → refit d_71..d_1913 với số vòng cố định → đánh giá Test **một lần** (có file khóa). |
+| `src/modeling/evaluation.py`, `persistence.py` | Dựng thước đo + thực tế cho một origin; lưu run có phiên bản kèm metadata (commit git, mã băm code/dữ liệu, phiên bản thư viện). |
+
+**Quy trình đã thực hiện (CP0 → CP5):**
+1. **CP0 – Tái lập môi trường:** ghim phiên bản thư viện, lock file, script libomp; đưa `src/`, `tests/`, `configs/` vào Git.
+2. **CP1 – Thước đo:** cài đặt lại WRMSSE đúng định nghĩa M5 cho 4 tầng của CA_1; 8 kiểm thử + đối chiếu với một cách tính độc lập.
+3. **CP2 – Baseline & giao thức:** 5 baseline; khóa tập Test bằng code; mỗi lần chạy lưu vào thư mục riêng.
+4. **CP3 – LightGBM đầu tiên:** huấn luyện theo cấu hình, bật bagging thật sự, chạy lại cho kết quả giống hệt từng bit.
+5. **CP4 – Thực nghiệm:** so sánh 5 hàm mục tiêu, 10 cấu hình ablation (M0–M5, L1–L4), 3 cửa sổ huấn luyện trên 2 origin
+   (d_1885 Validation, d_1857 backtest chứa Easter); chọn theo quy tắc khai báo trước.
+6. **CP5 – Mô hình cuối:** LightGBM **Poisson**, **41 đặc trưng** (bỏ nhóm lag), **toàn bộ lịch sử**, **743 cây**;
+   refit trên d_71..d_1913 và đánh giá Test một lần.
 
 **`WRMSSE_CA1_hier` là thước đo riêng cho CA_1, không so sánh được với leaderboard M5 chính thức.**
 Kết quả cũ (WRMSSE 0.8599 / 0.9476) là **lỗi thời**; artifact cũ được cách ly ở `*/archive_obsolete_20261026/` trên máy local và không đưa lên Git.
@@ -116,6 +130,8 @@ Refit trên d_71..d_1913 với 743 vòng cố định. Báo cáo: `reports/model
 | Baseline tốt nhất trên Test: `seasonal_naive_7` | 0.4725 | 0.5362 | 0.5829 | 1.0476 | 0.6598 |
 | `lag28_naive` | 0.5006 | 0.5581 | 0.6039 | 1.1006 | 0.6908 |
 
+Mô hình cuối giảm **21,8%** sai số so với baseline tốt nhất trên Test và thắng mọi baseline ở cả 4 tầng.
+
 Hạn chế đã ghi nhận trên Test: mô hình dự báo thấp hơn thực tế **−4.9%** ở cấp cửa hàng (nhu cầu kỳ Test cao hơn
 Validation; đặc trưng trễ ≥ 28 ngày phản ứng chậm). Không chỉnh mô hình sau khi xem Test.
 
@@ -125,7 +141,7 @@ Validation; đặc trưng trễ ≥ 28 ngày phản ứng chậm). Không chỉn
 
 ```text
 ProductDemandForcasting/
-├── data/
+├── data/                              # KHÔNG có trên Git: tải bộ M5 từ Kaggle vào đây
 │   ├── calendar.csv                   # Lịch, tuần, sự kiện và cờ SNAP (1.969 ngày)
 │   ├── sell_prices.csv                # Giá bán theo cửa hàng, sản phẩm, tuần (6.841.121 dòng)
 │   ├── sales_train_evaluation.csv     # Doanh số d_1 đến d_1941 (30.490 chuỗi)
@@ -141,7 +157,7 @@ ProductDemandForcasting/
 │   ├── data/prepare_data.py           # [Bước 1] Tiền xử lý & kiểm định dữ liệu từ CSV gốc
 │   ├── features/build_features.py     # [Bước 2] 48 đặc trưng, chia tập, cấu hình ablation
 │   └── modeling/                      # [Bước 4] metrics, baselines, protocol, train, experiments, final
-├── tests/                             # 51 kiểm thử unittest
+├── tests/                             # 52 kiểm thử unittest
 ├── configs/                           # lgbm_base.yaml, lgbm_final.yaml (đã đóng băng)
 ├── scripts/setup_lightgbm_libomp_macos.sh
 ├── models/
@@ -188,9 +204,12 @@ python -m src.data.prepare_data --mode evaluation --stores CA_1
 # python -m src.data.prepare_data --mode evaluation --stores ALL
 # python -m src.data.prepare_data --mode validation --stores CA_1
 
-# Chạy bộ kiểm thử tự động xác minh chất lượng dữ liệu
-python -m unittest discover -s tests -v
+# Kiểm thử riêng cho bước tiền xử lý
+python -m unittest tests.test_prepare_data -v
 ```
+
+> Dữ liệu gốc **không có trên Git**. Tải `calendar.csv`, `sell_prices.csv`, `sales_train_evaluation.csv`,
+> `sales_train_validation.csv` từ cuộc thi Kaggle *M5 Forecasting – Accuracy* vào thư mục `data/`.
 
 ### Bước 3: Chạy các Notebook theo thứ tự
 Khởi chạy Jupyter hoặc mở trực tiếp trên VS Code / IDE (nếu mở từ thư mục ngoài dự án, đặt biến môi trường `export M5_PROJECT_ROOT=/duong/dan/ProductDemandForcasting`):
@@ -199,8 +218,9 @@ Khởi chạy Jupyter hoặc mở trực tiếp trên VS Code / IDE (nếu mở 
 3. **`Modeling_pipeline.ipynb`**: điều phối baseline, LightGBM (Validation), kết quả CP4 và phân tích lỗi. Test bị khóa.
 
 ### Bước 4: Modeling bằng CLI (tái lập được)
+Cần chạy Bước 2 và `FeatureEngineering_pipeline.ipynb` trước (các kiểm thử dữ liệu đọc `data/processed/*.parquet`).
 ```bash
-python -m unittest discover -s tests                       # 51 kiểm thử
+python -m unittest discover -s tests                       # 52 kiểm thử
 python -m src.modeling.evaluation --origin 1885            # 5 baseline trên Validation
 python -m src.modeling.train --config configs/lgbm_base.yaml
 python -m src.modeling.experiments --study objectives      # hoặc ablation | windows
@@ -208,9 +228,36 @@ python -m src.modeling.final --readiness                   # kiểm tra trước
 # python -m src.modeling.final --final-test-eval           # CHỈ MỘT LẦN (đã chạy 2026-11-16, có file khóa)
 ```
 
+### Bước 5: Dùng mô hình cuối (`models/final/`)
+```python
+import json
+import lightgbm as lgb
+import numpy as np
+from src.features.build_features import extract_X_y
+
+booster = lgb.Booster(model_file="models/final/model.txt")
+features = json.load(open("models/final/metadata.json"))["features"]   # 41 đặc trưng
+X, _ = extract_X_y(feature_rows, features)   # feature_rows: bảng cùng schema với train.parquet
+pred = np.clip(booster.predict(X), 0, None)
+```
+Chi tiết: `models/final/README.md`.
+
 ---
 
-## 🔮 7. Các bước triển khai tiếp theo (Next MLOps Roadmap)
-1. **Model Serving API:** Xây dựng ứng dụng **FastAPI** cung cấp REST API nhận mã sản phẩm/cửa hàng và trả về dự báo nhu cầu 28 ngày.
-2. **Experiment Tracking:** Tích hợp **MLflow** để tự động log siêu tham số (Hyperparameters), metrics và artifacts mỗi lần train lại.
-3. **CI/CD & Pipeline Orchestration:** Thiết lập pipeline tự động hóa bằng **DVC** và **GitHub Actions** để tự động kiểm thử và huấn luyện lại mô hình khi có dữ liệu mới.
+## ⚠️ 7. Hạn chế hiện tại
+
+1. **Dự báo thấp hơn thực tế −4,9% trên Test** ở cấp cửa hàng (thấp ở 6/7 nhóm hàng). Không được sửa dựa trên chính tập Test.
+2. **Bằng chứng chọn mô hình còn mỏng:** chỉ 2 cửa sổ 28 ngày; các phương án top chênh < 1% (Poisson hơn Tweedie 1.1 ~0,5%).
+3. **Chỉ một cửa hàng (CA_1):** `WRMSSE_CA1_hier` không so sánh được với leaderboard M5.
+4. **Tạo đặc trưng cho dữ liệu mới** hiện vẫn đi qua `FeatureEngineering_pipeline.ipynb` (chưa có CLI riêng).
+
+---
+
+## 🔮 8. Các bước triển khai tiếp theo (Next MLOps Roadmap)
+1. **Đóng gói dự báo:** lệnh `predict` nhận một ngày origin và trả về dự báo 28 ngày cho 3.049 sản phẩm từ `models/final/`, kèm kiểm thử khớp với dự báo đã lưu.
+2. **Model Serving API:** ứng dụng **FastAPI** trả về dự báo 28 ngày theo mã sản phẩm; đóng gói Docker.
+3. **Experiment Tracking:** tích hợp **MLflow** thay cho metadata JSON hiện tại.
+4. **CI/CD & Pipeline Orchestration:** **GitHub Actions** chạy kiểm thử tự động; **DVC** quản lý phiên bản dữ liệu.
+5. **Cải thiện mô hình:** rolling-origin backtest (4–6 origin) để chọn mô hình chắc chắn hơn; xử lý độ lệch −4,9%
+   (mô hình riêng cho h = 1–7, đặc trưng bắt xu hướng); mở rộng ra 10 cửa hàng.
+6. **Giám sát:** theo dõi sai số/độ lệch trên dữ liệu mới, cảnh báo data drift, lịch huấn luyện lại.
