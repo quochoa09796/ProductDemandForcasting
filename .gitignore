@@ -20,7 +20,7 @@ venv.bak/
 
 # 3. Dữ liệu (Tuyệt đối không đẩy lên Git vì dung lượng quá lớn)
 # Toàn bộ thư mục data và các định dạng dữ liệu bảng
-data/
+/data/
 *.csv
 *.tsv
 *.parquet
@@ -77,3 +77,21 @@ tmp/
 .env
 .env.*
 !.env.example
+
+# 11. Mã nguồn, kiểm thử, cấu hình và báo cáo kiểm toán PHẢI được theo dõi bởi Git.
+#     (Trước đây `audit`, `reports`, `src`, `tests` bị ignore khiến bản clone không chạy được notebook.)
+#     - `data/` vẫn bị ignore (dữ liệu lớn, tái tạo bằng src/data/prepare_data.py + FE notebook).
+#     - Artifact sinh tự động của từng lần chạy nằm trong `models/runs/`, `reports/runs/` (đã ignore bởi `runs/`).
+#     - Mô hình cuối dùng cho triển khai nằm trong `models/final/` (được theo dõi).
+/data
+
+# 12. Chỉ đưa lên Git các file phục vụ triển khai + notebook trình bày + báo cáo mô hình.
+#     Các tài liệu dưới đây chỉ giữ trên máy local:
+audit/
+docs/
+MODELING_READINESS_REVIEW.md
+reports/task1_*.md
+models/archive_obsolete_*/
+reports/archive_obsolete_*/
+visualize_data.ipynb
+pyvenv.cfg

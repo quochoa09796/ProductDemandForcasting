@@ -1,0 +1,33 @@
+{
+  "used_test": false,
+  "rule": "mean WRMSSE_CA1_hier over d_1885 and d_1857 (see reports/modeling/SELECTION_PROTOCOL.md)",
+  "study_winners": {
+    "objectives": {
+      "poisson": 0.5055,
+      "runner_up tweedie_1.1": 0.508
+    },
+    "ablation": {
+      "L1_full_minus_lag": 0.5044,
+      "runner_up M5_full_model": 0.508
+    },
+    "windows": {
+      "all": 0.508,
+      "runner_up 730": 0.5229
+    }
+  },
+  "confirmation": {
+    "config": "poisson + L1_full_minus_lag + all history",
+    "valid_run": "20261116T044605Z_confirm_poisson_L1_all_valid_21c4df",
+    "backtest_run": "20261116T044749Z_confirm_poisson_L1_all_backtest_d1857_af82fd",
+    "hier_d1885": 0.4434648042975556,
+    "hier_d1857": 0.5574362314257955,
+    "mean_hier": 0.5004505178616755
+  },
+  "decision": "combination beats best single variant (0.5044) -> final = poisson + L1_full_minus_lag + all history",
+  "num_boost_round_fixed": 743,
+  "num_boost_round_rule": "best_iteration at origin d_1885 (closest development origin), unscaled (+1.5% rows at refit)",
+  "caveats": [
+    "all gaps between top variants are < 1% and come from two 28-day windows; they are not statistically established",
+    "both development scores are selection scores (early stopping on the scored window)"
+  ]
+}

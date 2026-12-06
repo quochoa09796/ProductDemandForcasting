@@ -1,20 +1,32 @@
-# Thư viện xử lý dữ liệu và tính toán
-pandas>=2.2.0
-numpy>=1.26.0
-pyarrow>=15.0.0
+# ============================================================
+# Phụ thuộc trực tiếp của dự án M5 Demand Forecasting (CA_1)
+# Python: 3.13.x (đã kiểm chứng trên 3.13.15, macOS arm64)
+#
+# - File này ghim (==) đúng phiên bản đã dùng để tạo kết quả trong audit/.
+# - Bản khóa đầy đủ (gồm phụ thuộc bắc cầu) nằm ở requirements-lock.txt.
+# - macOS: LightGBM cần libomp. Xem mục "Môi trường" trong README.md
+#   hoặc chạy scripts/setup_lightgbm_libomp_macos.sh sau khi cài đặt.
+# ============================================================
 
-# Thư viện trực quan hóa
-matplotlib>=3.8.0
-seaborn>=0.13.0
+# Xử lý dữ liệu và tính toán
+pandas==3.0.6
+numpy==2.5.4
+pyarrow==26.0.0
 
-# Thư viện Machine Learning & Mô hình hóa
-scikit-learn>=1.4.0
-lightgbm>=4.3.0
-scipy>=1.12.0
+# Trực quan hóa
+matplotlib==3.11.2
+seaborn==0.13.2
 
-# Môi trường chạy Notebook & tiện ích
-jupyter>=1.0.0
-ipykernel>=6.29.0
-pyyaml>=6.0.1
-tqdm>=4.66.0
+# Machine Learning & mô hình hóa
+scikit-learn==1.9.1
+lightgbm==4.7.0
+scipy==1.18.1
 
+# Notebook, cấu hình & tiện ích
+jupyter_core==5.9.1
+ipykernel==7.4.0
+nbformat==5.11.1
+nbclient==0.11.0
+pyyaml==6.0.3
+tqdm==4.70.1
+psutil==7.2.2

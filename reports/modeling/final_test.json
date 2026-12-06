@@ -1,0 +1,104 @@
+{
+  "split": "test",
+  "origin_d": 1913,
+  "model_run_id": "20261116T045139Z_lgbm_final_test_d2f7bc",
+  "baseline_run_dir": "20261116T045146Z_baselines_test_ab30f5",
+  "num_boost_round_fixed": 743,
+  "train_d_range": [
+    71,
+    1913
+  ],
+  "model_metrics": {
+    "split": "test",
+    "score_type": "fixed-iteration score",
+    "origin_d": 1913,
+    "WRMSSE_CA1_hier": 0.5162005579838251,
+    "WRMSSE_CA1_L12": 0.7981379319544858,
+    "level_scores": {
+      "store_total": 0.3524566549463029,
+      "category": 0.435621016106983,
+      "department": 0.478586628927529,
+      "item": 0.7981379319544858
+    },
+    "n_rows": 85372,
+    "grid_complete": true,
+    "n_missing_grid_rows": 0,
+    "notes": [],
+    "metric_definition": "WRMSSE_CA1_hier = mean over 4 levels (store total, category, department, item) of sum_i w_i*RMSSE_i; w_i = revenue share over (origin-28, origin]; scale = mean squared first difference from first non-zero sale to origin (float64); predictions clipped at 0 and aggregated by sum. CA_1-only, not comparable to the official M5 leaderboard.",
+    "store_bias_pct": -4.88,
+    "n_fallback_rows": 0,
+    "fallback_ids": [],
+    "fallback_baseline": null,
+    "best_iteration": 743,
+    "early_stopping_triggered": false,
+    "train_seconds": 141.98,
+    "peak_rss_mb": 4523.8,
+    "peak_rss_before_fit_mb": 3651.2
+  },
+  "comparison": [
+    {
+      "model": "lgbm:lgbm_final",
+      "store_total": 0.3524566549463029,
+      "category": 0.435621016106983,
+      "department": 0.478586628927529,
+      "item": 0.7981379319544858,
+      "WRMSSE_CA1_hier": 0.5162005579838251
+    },
+    {
+      "model": "baseline:zero",
+      "store_total": 5.62675721462638,
+      "category": 5.193699127148603,
+      "department": 4.886382685906536,
+      "item": 1.3147110871961931,
+      "WRMSSE_CA1_hier": 4.255387528719428
+    },
+    {
+      "model": "baseline:lag28_naive",
+      "store_total": 0.5006140668346536,
+      "category": 0.5581377656535897,
+      "department": 0.6038955964511831,
+      "item": 1.1006012461483263,
+      "WRMSSE_CA1_hier": 0.6908121687719382
+    },
+    {
+      "model": "baseline:seasonal_naive_7",
+      "store_total": 0.47249330520444144,
+      "category": 0.5361599972217531,
+      "department": 0.5829247927446696,
+      "item": 1.0476335738592608,
+      "WRMSSE_CA1_hier": 0.6598029172575313
+    },
+    {
+      "model": "baseline:ma28_flat",
+      "store_total": 1.0811429556551095,
+      "category": 1.0543560471206013,
+      "department": 1.0352741703765453,
+      "item": 0.8316917518896625,
+      "WRMSSE_CA1_hier": 1.0006162312604796
+    },
+    {
+      "model": "baseline:roll_mean_7_lag28",
+      "store_total": 1.1024593533222287,
+      "category": 1.0740339267880112,
+      "department": 1.0569525422762407,
+      "item": 0.8891616501275131,
+      "WRMSSE_CA1_hier": 1.0306518681284984
+    }
+  ],
+  "readiness": {
+    "metric_tests_passed": true,
+    "metric_tests_run": 8,
+    "study_objectives_present": true,
+    "study_ablation_present": true,
+    "study_windows_present": true,
+    "selection_recorded": true,
+    "final_config_present": true,
+    "final_config_fixed_iterations": true,
+    "final_config_origin_is_test_origin": true,
+    "final_config_test_flag_false_on_disk": true,
+    "selection_used_test": false,
+    "test_already_evaluated": false,
+    "blockers": [],
+    "ready": true
+  }
+}

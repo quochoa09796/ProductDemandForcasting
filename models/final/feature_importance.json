@@ -1,0 +1,248 @@
+[
+  {
+    "feature": "ewm_sales_28",
+    "gain": 79965272.57472229,
+    "split": 1459,
+    "gain_share": 0.7275846364649728
+  },
+  {
+    "feature": "item_id",
+    "gain": 11569632.497169495,
+    "split": 26842,
+    "gain_share": 0.10526928232027773
+  },
+  {
+    "feature": "roll_mean_56",
+    "gain": 6275668.190517426,
+    "split": 1451,
+    "gain_share": 0.057100784027287764
+  },
+  {
+    "feature": "roll_mean_14",
+    "gain": 2481545.9370422363,
+    "split": 611,
+    "gain_share": 0.02257898510615158
+  },
+  {
+    "feature": "roll_mean_28",
+    "gain": 1793821.9090061188,
+    "split": 566,
+    "gain_share": 0.01632155083730299
+  },
+  {
+    "feature": "day_of_week",
+    "gain": 1744173.3839683533,
+    "split": 1126,
+    "gain_share": 0.015869810939750966
+  },
+  {
+    "feature": "roll_std_56",
+    "gain": 1286940.3244571686,
+    "split": 624,
+    "gain_share": 0.011709558136593834
+  },
+  {
+    "feature": "price_rel_mean",
+    "gain": 703695.3422203064,
+    "split": 1634,
+    "gain_share": 0.006402753386140564
+  },
+  {
+    "feature": "dept_id",
+    "gain": 599053.2372970581,
+    "split": 736,
+    "gain_share": 0.005450640232291596
+  },
+  {
+    "feature": "event_name_1",
+    "gain": 412204.4783630371,
+    "split": 907,
+    "gain_share": 0.0037505486554648398
+  },
+  {
+    "feature": "week_number",
+    "gain": 402988.22539520264,
+    "split": 1787,
+    "gain_share": 0.0036666922031666858
+  },
+  {
+    "feature": "price_mean",
+    "gain": 368687.30669021606,
+    "split": 622,
+    "gain_share": 0.0033545964563153046
+  },
+  {
+    "feature": "sell_price",
+    "gain": 332396.12674331665,
+    "split": 783,
+    "gain_share": 0.003024391804741384
+  },
+  {
+    "feature": "nonzero_ratio_28",
+    "gain": 209874.39170837402,
+    "split": 606,
+    "gain_share": 0.0019095962294351616
+  },
+  {
+    "feature": "price_nunique",
+    "gain": 193769.32486915588,
+    "split": 461,
+    "gain_share": 0.001763060129148539
+  },
+  {
+    "feature": "year",
+    "gain": 168997.96970939636,
+    "split": 695,
+    "gain_share": 0.0015376715716116805
+  },
+  {
+    "feature": "price_norm",
+    "gain": 164396.1397304535,
+    "split": 462,
+    "gain_share": 0.0014958006358354776
+  },
+  {
+    "feature": "roll_std_28",
+    "gain": 161697.41495513916,
+    "split": 432,
+    "gain_share": 0.0014712455931107588
+  },
+  {
+    "feature": "month",
+    "gain": 161020.0599155426,
+    "split": 755,
+    "gain_share": 0.001465082503754913
+  },
+  {
+    "feature": "roll_mean_7",
+    "gain": 151331.34987831116,
+    "split": 593,
+    "gain_share": 0.0013769272790770202
+  },
+  {
+    "feature": "is_weekend",
+    "gain": 142090.5930519104,
+    "split": 143,
+    "gain_share": 0.0012928478721080088
+  },
+  {
+    "feature": "day_of_month",
+    "gain": 136487.18068885803,
+    "split": 668,
+    "gain_share": 0.0012418637809411194
+  },
+  {
+    "feature": "price_max",
+    "gain": 110841.10329437256,
+    "split": 402,
+    "gain_share": 0.0010085163377696726
+  },
+  {
+    "feature": "season",
+    "gain": 76307.62493896484,
+    "split": 281,
+    "gain_share": 0.0006943045870173481
+  },
+  {
+    "feature": "roll_std_14",
+    "gain": 69911.33240318298,
+    "split": 429,
+    "gain_share": 0.0006361062713044647
+  },
+  {
+    "feature": "cat_id",
+    "gain": 67483.9158782959,
+    "split": 84,
+    "gain_share": 0.0006140197966018532
+  },
+  {
+    "feature": "roll_std_7",
+    "gain": 62925.3071308136,
+    "split": 453,
+    "gain_share": 0.0005725421203365263
+  },
+  {
+    "feature": "price_change_w",
+    "gain": 46898.14785003662,
+    "split": 297,
+    "gain_share": 0.00042671488204413144
+  },
+  {
+    "feature": "snap",
+    "gain": 34364.500831604004,
+    "split": 85,
+    "gain_share": 0.0003126742652130538
+  },
+  {
+    "feature": "event_type_1",
+    "gain": 4981.324752807617,
+    "split": 17,
+    "gain_share": 4.532386675727014e-05
+  },
+  {
+    "feature": "year_end",
+    "gain": 2510.3937759399414,
+    "split": 16,
+    "gain_share": 2.284146460132961e-05
+  },
+  {
+    "feature": "quarter_end",
+    "gain": 2151.9923133850098,
+    "split": 21,
+    "gain_share": 1.958045654814159e-05
+  },
+  {
+    "feature": "event_type_2",
+    "gain": 279.15830421447754,
+    "split": 7,
+    "gain_share": 2.5399937591443185e-06
+  },
+  {
+    "feature": "month_end",
+    "gain": 253.26189804077148,
+    "split": 4,
+    "gain_share": 2.3043686350751324e-06
+  },
+  {
+    "feature": "has_event",
+    "gain": 205.08519744873047,
+    "split": 3,
+    "gain_share": 1.866020511474508e-06
+  },
+  {
+    "feature": "quarter_start",
+    "gain": 134.2519989013672,
+    "split": 1,
+    "gain_share": 1.2215264035281306e-06
+  },
+  {
+    "feature": "event_name_2",
+    "gain": 122.86040115356445,
+    "split": 3,
+    "gain_share": 1.117877016247604e-06
+  },
+  {
+    "feature": "store_id",
+    "gain": 0.0,
+    "split": 0,
+    "gain_share": 0.0
+  },
+  {
+    "feature": "month_start",
+    "gain": 0.0,
+    "split": 0,
+    "gain_share": 0.0
+  },
+  {
+    "feature": "state_id",
+    "gain": 0.0,
+    "split": 0,
+    "gain_share": 0.0
+  },
+  {
+    "feature": "year_start",
+    "gain": 0.0,
+    "split": 0,
+    "gain_share": 0.0
+  }
+]

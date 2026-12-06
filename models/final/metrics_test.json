@@ -1,0 +1,27 @@
+{
+  "split": "test",
+  "score_type": "fixed-iteration score",
+  "origin_d": 1913,
+  "WRMSSE_CA1_hier": 0.5162005579838251,
+  "WRMSSE_CA1_L12": 0.7981379319544858,
+  "level_scores": {
+    "store_total": 0.3524566549463029,
+    "category": 0.435621016106983,
+    "department": 0.478586628927529,
+    "item": 0.7981379319544858
+  },
+  "n_rows": 85372,
+  "grid_complete": true,
+  "n_missing_grid_rows": 0,
+  "notes": [],
+  "metric_definition": "WRMSSE_CA1_hier = mean over 4 levels (store total, category, department, item) of sum_i w_i*RMSSE_i; w_i = revenue share over (origin-28, origin]; scale = mean squared first difference from first non-zero sale to origin (float64); predictions clipped at 0 and aggregated by sum. CA_1-only, not comparable to the official M5 leaderboard.",
+  "store_bias_pct": -4.88,
+  "n_fallback_rows": 0,
+  "fallback_ids": [],
+  "fallback_baseline": null,
+  "best_iteration": 743,
+  "early_stopping_triggered": false,
+  "train_seconds": 141.98,
+  "peak_rss_mb": 4523.8,
+  "peak_rss_before_fit_mb": 3651.2
+}

@@ -1,0 +1,39 @@
+# Base LightGBM experiment (CP3). Every experiment is this file plus explicit overrides.
+experiment_name: lgbm_base
+
+# Forecast origin. 1885 = Validation (d_1886..d_1913); 1857 = event backtest (d_1858..d_1885).
+# 1913 = Test origin: refused unless final_test_eval is true (one-time final evaluation only).
+origin_d: 1885
+final_test_eval: false
+
+# Training rows: d_num in (origin_d - window, origin_d]. "all" = every available row (from d_71).
+training_window: all  # all | 730 | 500
+
+# Feature set: null = all 48 FEATURE_COLS, or a key of ABLATION_EXPERIMENTS (lgbm types only).
+ablation_experiment: null
+
+# Early stopping on the origin's own horizon window. The resulting score is a selection score
+# (optimistically biased); set early_stopping_rounds: null to train a fixed num_boost_round.
+num_boost_round: 3000
+early_stopping_rounds: 100
+# Stopping metric. "auto" = the objective's own deviance: tweedie->tweedie, poisson->poisson, regression->l2.
+early_stopping_metric: auto
+
+# Rows of the evaluation grid that have no feature row (cold-start SKU before its lag_70 warm-up)
+# are predicted with this analytical baseline. Explicit, counted and logged in metrics.
+missing_row_fallback: ma28_flat
+
+lgbm_params:
+  objective: tweedie
+  tweedie_variance_power: 1.1
+  learning_rate: 0.05
+  num_leaves: 63
+  min_data_in_leaf: 50
+  bagging_fraction: 0.8
+  bagging_freq: 1
+  feature_fraction: 0.8
+  seed: 42
+  deterministic: true
+  force_row_wise: true
+  num_threads: 8
+  verbosity: -1
