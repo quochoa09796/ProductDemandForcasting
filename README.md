@@ -25,7 +25,7 @@ Quy trình MLOps được thiết kế tuần tự, tối ưu hóa qua từng gi
 flowchart TD
     A["Dữ liệu gốc (data/*.csv)"] --> B["Bước 1: src/data/prepare_data.py"]
     B --> C["data/processed/sales_clean.parquet"]
-    C --> E["Bước 2: FeatureEngineering_pipeline.ipynb"]
+    C --> E["Bước 2: src/features/build_features.py (notebook FE chỉ gọi module)"]
     E --> F["Tập Train, Valid (CV), Test (parquet)"]
     C --> D["Bước 3: EDA_pipeline.ipynb"]
     F --> D
@@ -52,7 +52,10 @@ Tập trung làm sáng tỏ bản chất chuỗi thời gian bán lẻ để đ�
 
 ---
 
-### ⚙️ 3.2. `FeatureEngineering_pipeline.ipynb` – Kỹ Thuật Tạo Đặc Trưng
+### ⚙️ 3.2. `src/features/build_features.py` + `FeatureEngineering_pipeline.ipynb` – Kỹ Thuật Tạo Đặc Trưng
+Toàn bộ logic nằm trong module `src/features/build_features.py` (nguồn duy nhất); notebook chỉ gọi các hàm của module
+và hiển thị kết quả. Chạy cả bước không cần notebook: `python -m src.features.build_features`
+(kết quả giống từng byte với file notebook đã tạo, được kiểm thử bằng SHA-256).
 Khắc phục hoàn toàn tình trạng chạy quá 45 phút và nghẽn RAM >12GB của file cũ bằng **Vectorization** và **Groupby trực tiếp**:
 - **Nguyên tắc chống rò rỉ dữ liệu (Preventing Data Leakage):** Mọi đặc trưng chuỗi thời gian đều bắt buộc trễ ít nhất 28 ngày (`shift >= 28`) để đảm bảo mô hình không "nhìn thấy trước" doanh số của chu kỳ dự báo.
 - **48 Đặc Trưng Đầu Vào (`FEATURE_COLS`, trong 55 cột của parquet = 48 đặc trưng + `sales` + 6 cột metadata):**
@@ -66,7 +69,7 @@ Khắc phục hoàn toàn tình trạng chạy quá 45 phút và nghẽn RAM >12
   - **Train Set:** 4.404.119 dòng (từ `2011-04-09` đến `2016-03-27`).
   - **Validation Set (CV):** 85.346 dòng (28 ngày từ `2016-03-28` đến `2016-04-24`).
   - **Test Set:** 85.372 dòng (28 ngày cuối cùng từ `2016-04-25` đến `2016-05-22`).
-- **Thời gian thực thi:** **~25 giây**, tiêu thụ RAM **~600 MB** (tiết kiệm 95% tài nguyên so với bản cũ).
+- **Thời gian thực thi:** **~11 giây** (lệnh CLI), tiêu thụ RAM **~600 MB** (tiết kiệm 95% tài nguyên so với bản cũ).
 
 ---
 
@@ -155,9 +158,9 @@ ProductDemandForcasting/
 │       └── test.parquet               # Tập test (85.372 dòng)
 ├── src/
 │   ├── data/prepare_data.py           # [Bước 1] Tiền xử lý & kiểm định dữ liệu từ CSV gốc
-│   ├── features/build_features.py     # [Bước 2] 48 đặc trưng, chia tập, cấu hình ablation
+│   ├── features/build_features.py     # [Bước 2] 48 đặc trưng, chia tập, ghi parquet, cấu hình ablation
 │   └── modeling/                      # [Bước 4] metrics, baselines, protocol, train, experiments, final
-├── tests/                             # 52 kiểm thử unittest
+├── tests/                             # 57 kiểm thử unittest
 ├── configs/                           # lgbm_base.yaml, lgbm_final.yaml (đã đóng băng)
 ├── scripts/setup_lightgbm_libomp_macos.sh
 ├── models/
@@ -166,7 +169,7 @@ ProductDemandForcasting/
 ├── reports/
 │   └── modeling/                      # Tóm tắt nghiên cứu, lựa chọn, báo cáo Test cuối
 ├── EDA_pipeline.ipynb                 # Phân tích khám phá dữ liệu chuẩn hóa
-├── FeatureEngineering_pipeline.ipynb  # Tạo 48 đặc trưng chuỗi thời gian & giá + chia Train/Valid/Test
+├── FeatureEngineering_pipeline.ipynb  # Trình bày bước tạo đặc trưng (gọi src/features)
 ├── Modeling_pipeline.ipynb            # Lớp điều phối Modeling (gọi src/modeling)
 ├── requirements.txt                   # Phụ thuộc trực tiếp (ghim ==)
 ├── requirements-lock.txt              # Khóa đầy đủ môi trường
@@ -211,16 +214,22 @@ python -m unittest tests.test_prepare_data -v
 > Dữ liệu gốc **không có trên Git**. Tải `calendar.csv`, `sell_prices.csv`, `sales_train_evaluation.csv`,
 > `sales_train_validation.csv` từ cuộc thi Kaggle *M5 Forecasting – Accuracy* vào thư mục `data/`.
 
-### Bước 3: Chạy các Notebook theo thứ tự
+### Bước 3: Tạo đặc trưng và chia tập
+```bash
+python -m src.features.build_features          # ghi data/processed/{train,valid,test}.parquet
+# (tùy chọn) --out-dir <thư mục khác>  |  --stores CA_1 để khóa phạm vi cửa hàng
+```
+
+### Bước 3b: Chạy các Notebook (trình bày)
 Khởi chạy Jupyter hoặc mở trực tiếp trên VS Code / IDE (nếu mở từ thư mục ngoài dự án, đặt biến môi trường `export M5_PROJECT_ROOT=/duong/dan/ProductDemandForcasting`):
-1. **`FeatureEngineering_pipeline.ipynb`**: Đọc `data/processed/sales_clean.parquet`, trích xuất 48 đặc trưng và xuất `train.parquet`, `valid.parquet`, `test.parquet`.
+1. **`FeatureEngineering_pipeline.ipynb`**: trình bày từng bước tạo 48 đặc trưng bằng các hàm của module (kết quả ghi ra giống hệt lệnh ở Bước 3).
 2. **`EDA_pipeline.ipynb`**: Phân tích khám phá trên `sales_clean.parquet` và đối chiếu phân phối `train/valid/test.parquet` ở Mục 9 (có guard kiểm tra split mới nhất).
 3. **`Modeling_pipeline.ipynb`**: điều phối baseline, LightGBM (Validation), kết quả CP4 và phân tích lỗi. Test bị khóa.
 
 ### Bước 4: Modeling bằng CLI (tái lập được)
-Cần chạy Bước 2 và `FeatureEngineering_pipeline.ipynb` trước (các kiểm thử dữ liệu đọc `data/processed/*.parquet`).
+Cần chạy Bước 2 và Bước 3 trước (các kiểm thử dữ liệu đọc `data/processed/*.parquet`).
 ```bash
-python -m unittest discover -s tests                       # 52 kiểm thử
+python -m unittest discover -s tests                       # 57 kiểm thử
 python -m src.modeling.evaluation --origin 1885            # 5 baseline trên Validation
 python -m src.modeling.train --config configs/lgbm_base.yaml
 python -m src.modeling.experiments --study objectives      # hoặc ablation | windows
@@ -249,7 +258,6 @@ Chi tiết: `models/final/README.md`.
 1. **Dự báo thấp hơn thực tế −4,9% trên Test** ở cấp cửa hàng (thấp ở 6/7 nhóm hàng). Không được sửa dựa trên chính tập Test.
 2. **Bằng chứng chọn mô hình còn mỏng:** chỉ 2 cửa sổ 28 ngày; các phương án top chênh < 1% (Poisson hơn Tweedie 1.1 ~0,5%).
 3. **Chỉ một cửa hàng (CA_1):** `WRMSSE_CA1_hier` không so sánh được với leaderboard M5.
-4. **Tạo đặc trưng cho dữ liệu mới** hiện vẫn đi qua `FeatureEngineering_pipeline.ipynb` (chưa có CLI riêng).
 
 ---
 

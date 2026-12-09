@@ -11,10 +11,20 @@
 3. Tách biệt rạch ròi `TARGET_COL`, `META_COLS`, `FEATURE_COLS` và bảo vệ quy trình
    chỉ dùng `train` để fit / lọc tương quan, chỉ dùng `valid` để chọn đặc trưng (ablation),
    và khóa chặt `test` cho đánh giá cuối cùng.
+
+Đây là nguồn logic DUY NHẤT của bước tạo đặc trưng; `FeatureEngineering_pipeline.ipynb` chỉ gọi
+các hàm ở đây. Chạy toàn bộ bước (đọc `sales_clean.parquet` → kiểm tra → 48 đặc trưng → chia tập
+→ kiểm tra → ghi `train/valid/test.parquet`):
+
+    python -m src.features.build_features [--out-dir data/processed]
 """
 
 from __future__ import annotations
 
+import argparse
+import os
+import time
+from pathlib import Path
 from typing import Any, Sequence
 
 import numpy as np
@@ -332,44 +342,56 @@ def verify_per_id_continuity(df: pd.DataFrame) -> None:
         )
 
 
+SEASON_MAP: dict[int, int] = {12: 0, 1: 0, 2: 0, 3: 1, 4: 1, 5: 1, 6: 2, 7: 2, 8: 2, 9: 3, 10: 3, 11: 3}
+
+CATEGORICAL_COLS: list[str] = [
+    "item_id", "dept_id", "cat_id", "store_id", "state_id",
+    "event_name_1", "event_type_1", "event_name_2", "event_type_2",
+]
+
+
 def add_calendar_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Tạo 12 đặc trưng lịch và sự kiện từ cột `date` và `event_name_1/2`."""
+    """Tạo 12 đặc trưng lịch và sự kiện (logic `FeatureEngineering_pipeline.ipynb`, ô 10)."""
     out = df.copy()
-    dt = pd.to_datetime(out["date"])
-    out["week_number"] = dt.dt.isocalendar().week.astype("int8")
-    out["day_of_month"] = dt.dt.day.astype("int8")
-    out["day_of_week"] = dt.dt.dayofweek.astype("int8")
+    # 1. Tuần và Ngày trong tuần
+    out["week_number"] = out["date"].dt.isocalendar().week.astype("int8")
+    out["day_of_month"] = out["date"].dt.day.astype("int8")
+    out["day_of_week"] = out["date"].dt.dayofweek.astype("int8")  # 0 = Monday, 6 = Sunday
     out["is_weekend"] = (out["day_of_week"] >= 5).astype("int8")
-    out["month_start"] = dt.dt.is_month_start.astype("int8")
-    out["month_end"] = dt.dt.is_month_end.astype("int8")
-    out["quarter_start"] = dt.dt.is_quarter_start.astype("int8")
-    out["quarter_end"] = dt.dt.is_quarter_end.astype("int8")
-    out["year_start"] = dt.dt.is_year_start.astype("int8")
-    out["year_end"] = dt.dt.is_year_end.astype("int8")
-    out["season"] = (out["month"] % 12 // 3).astype("int8")
-    out["has_event"] = (
-        (out["event_name_1"] != "NoEvent") | (out["event_name_2"] != "NoEvent")
-    ).astype("int8")
+
+    # 2. Các cờ đầu/cuối chu kỳ
+    out["month_start"] = out["date"].dt.is_month_start.astype("int8")
+    out["month_end"] = out["date"].dt.is_month_end.astype("int8")
+    out["quarter_start"] = out["date"].dt.is_quarter_start.astype("int8")
+    out["quarter_end"] = out["date"].dt.is_quarter_end.astype("int8")
+    out["year_start"] = out["date"].dt.is_year_start.astype("int8")
+    out["year_end"] = out["date"].dt.is_year_end.astype("int8")
+
+    # 3. Mùa (Season: 0: Winter, 1: Spring, 2: Summer, 3: Autumn)
+    out["season"] = out["date"].dt.month.map(SEASON_MAP).astype("int8")
+
+    # 4. Cờ có sự kiện (theo event_name_1)
+    out["has_event"] = (out["event_name_1"] != "NoEvent").astype("int8")
     return out
 
 
 def add_causal_price_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Tạo 6 đặc trưng giá bán nhân quả (expanding window <= t, không rò rỉ tương lai)."""
+    """Tạo 6 đặc trưng giá nhân quả, cửa sổ tích lũy <= t (logic notebook, ô 12)."""
     verify_per_id_continuity(df)
     out = df.copy()
     g_price = out.groupby("id", observed=True)["sell_price"]
 
+    # Thống kê giá tích lũy theo thời gian thực (chỉ dùng dữ liệu từ ngày mở bán đến <= t)
     out["price_max"] = g_price.cummax().astype("float32")
-    obs_count = (out.groupby("id", observed=True).cumcount() + 1).astype("float32")
-    out["price_mean"] = (g_price.cumsum().astype("float32") / obs_count).astype("float32")
+    exp_count = (out.groupby("id", observed=True).cumcount() + 1).astype("float32")
+    out["price_mean"] = (g_price.cumsum().astype("float32") / exp_count).astype("float32")
     out["price_norm"] = (out["sell_price"] / out["price_max"]).astype("float32")
     out["price_rel_mean"] = (out["sell_price"] / out["price_mean"]).astype("float32")
-    out["price_change_w"] = g_price.pct_change(7).fillna(0.0).astype("float32")
+    out["price_change_w"] = (out["sell_price"] / g_price.shift(7) - 1).fillna(0).astype("float32")
 
-    is_first_price_occurrence = (~out.duplicated(["id", "sell_price"])).astype("int16")
-    out["price_nunique"] = (
-        is_first_price_occurrence.groupby(out["id"], observed=True).cumsum().astype("int16")
-    )
+    # Số mức giá khác nhau đã xuất hiện từ ngày mở bán đến ngày t (expanding nunique)
+    is_new_price_level = (~out.duplicated(["id", "sell_price"])).astype("int16")
+    out["price_nunique"] = is_new_price_level.groupby(out["id"], observed=True).cumsum().astype("int16")
     return out
 
 
@@ -380,10 +402,10 @@ def add_lag_and_rolling_features(
     windows: Sequence[int] = (7, 14, 28, 56),
     ewm_alpha: float = DEFAULT_EWM_ALPHA,
 ) -> pd.DataFrame:
-    """Tạo các đặc trưng độ trễ (lag), thống kê trượt (rolling), tỷ lệ khác 0 và EWM.
+    """Tạo lag, rolling mean/std, nonzero_ratio_28 và EWM (logic notebook, ô 15–16).
 
-    Mọi đặc trưng đều bắt buộc có độ trễ tối thiểu 28 ngày (`min(lags) >= 28` và
-    rolling/EWM tính trên `sales_shifted_28`) để tuân thủ Forecast Contract H = 28.
+    Mọi đặc trưng đều có độ trễ tối thiểu 28 ngày (`min(lags) >= 28`; rolling/EWM tính trên
+    `sales.shift(28)`) để tuân thủ Forecast Contract H = 28.
     """
     if min(lags) < HORIZON_DAYS:
         raise ValueError(
@@ -397,39 +419,39 @@ def add_lag_and_rolling_features(
     out = df.copy()
     g_sales = out.groupby("id", observed=True)["sales"]
 
+    # Lag theo bội số của 7 (>= 28) để bảo toàn chu kỳ tuần và chống rò rỉ
     for lag in lags:
         out[f"lag_{lag}"] = g_sales.shift(lag).astype("float32")
 
-    sales_shifted_28 = out["lag_28"] if "lag_28" in out.columns else g_sales.shift(HORIZON_DAYS).astype("float32")
-    g_shifted = sales_shifted_28.groupby(out["id"], observed=True)
+    # Chuỗi doanh số đã dịch 28 ngày: tại ngày t chỉ nhìn thấy tối đa đến ngày t - 28
+    sales_shifted_28 = g_sales.shift(HORIZON_DAYS)
+    gs28 = sales_shifted_28.groupby(out["id"], observed=True)
 
+    # 1. Rolling Mean & Std trên chuỗi đã dịch 28 ngày
     for w in windows:
-        out[f"roll_mean_{w}"] = (
-            g_shifted.rolling(w, min_periods=1).mean().reset_index(level=0, drop=True).astype("float32")
-        )
-        out[f"roll_std_{w}"] = (
-            g_shifted.rolling(w, min_periods=2)
-            .std()
-            .reset_index(level=0, drop=True)
-            .fillna(0.0)
-            .astype("float32")
-        )
+        out[f"roll_mean_{w}"] = gs28.transform(lambda s: s.rolling(w, min_periods=1).mean()).astype("float32")
+        out[f"roll_std_{w}"] = gs28.transform(lambda s: s.rolling(w, min_periods=2).std()).fillna(0).astype("float32")
 
-    is_positive_shifted = (sales_shifted_28 > 0).astype("float32").where(sales_shifted_28.notna())
+    # 2. Tỉ lệ ngày có bán trong 28 ngày quan sát gần nhất tính đến t - 28
+    #    (giữ NaN khi sales_shifted_28 là NaN để không trộn số 0 giả vào cửa sổ trượt)
+    is_pos_shifted_28 = (sales_shifted_28 > 0).astype("float32").where(sales_shifted_28.notna())
     out["nonzero_ratio_28"] = (
-        is_positive_shifted.groupby(out["id"], observed=True)
-        .rolling(28, min_periods=1)
-        .mean()
-        .reset_index(level=0, drop=True)
+        is_pos_shifted_28.groupby(out["id"], observed=True)
+        .transform(lambda s: s.rolling(28, min_periods=1).mean())
         .astype("float32")
     )
 
-    out["ewm_sales_28"] = (
-        g_shifted.ewm(alpha=ewm_alpha, adjust=False)
-        .mean()
-        .reset_index(level=0, drop=True)
-        .astype("float32")
-    )
+    # 3. EWM trên chuỗi dịch 28 ngày
+    out["ewm_sales_28"] = gs28.transform(lambda s: s.ewm(alpha=ewm_alpha, adjust=False).mean()).astype("float32")
+    return out
+
+
+def drop_warmup_and_cast_categories(df: pd.DataFrame, *, max_lag_for_warmup: int = 70) -> pd.DataFrame:
+    """Bỏ các dòng khởi động chưa đủ `lag_70` và ép kiểu `category` (logic notebook, ô 18)."""
+    out = df.dropna(subset=[f"lag_{max_lag_for_warmup}"]).reset_index(drop=True)
+    for col in CATEGORICAL_COLS:
+        if col in out.columns:
+            out[col] = out[col].astype("category")
     return out
 
 
@@ -440,7 +462,7 @@ def build_feature_matrix(
     max_lag_for_warmup: int = 70,
     ewm_alpha: float = DEFAULT_EWM_ALPHA,
 ) -> pd.DataFrame:
-    """Chạy toàn bộ pipeline Feature Engineering từ bảng `sales_clean`."""
+    """Chạy toàn bộ phần tạo đặc trưng từ bảng `sales_clean` (logic notebook, ô 4–18)."""
     df = df_clean.sort_values(["id", "d_num"]).reset_index(drop=True)
     verify_per_id_continuity(df)
 
@@ -449,9 +471,7 @@ def build_feature_matrix(
     df = add_lag_and_rolling_features(df, ewm_alpha=ewm_alpha)
 
     if drop_warmup:
-        warmup_col = f"lag_{max_lag_for_warmup}"
-        df = df.dropna(subset=[warmup_col]).reset_index(drop=True)
-
+        df = drop_warmup_and_cast_categories(df, max_lag_for_warmup=max_lag_for_warmup)
     return df
 
 
@@ -554,3 +574,197 @@ def validate_ablation_selection_protocol(
         )
     if final_report_split != "test":
         raise ValueError("Tập đánh giá cuối cùng (final holdout) phải là 'test'.")
+
+
+# ---------------------------------------------------------------------------------------------
+# Pipeline chạy trọn vẹn (logic notebook: ô 4, 6, 8, 18, 20)
+# ---------------------------------------------------------------------------------------------
+EXPECTED_CLEAN_DTYPES: dict[str, str] = {
+    "id": "category", "item_id": "category", "dept_id": "category", "cat_id": "category",
+    "store_id": "category", "state_id": "category", "sales": "int16", "d_num": "int16",
+    "date": "datetime64", "wm_yr_wk": "int16", "weekday": "category", "wday": "int8",
+    "month": "int8", "year": "int16", "event_name_1": "category", "event_type_1": "category",
+    "event_name_2": "category", "event_type_2": "category", "snap": "int8", "sell_price": "float32",
+}
+SPLIT_FILENAMES: dict[str, str] = {"train": "train.parquet", "valid": "valid.parquet", "test": "test.parquet"}
+
+
+def validate_sales_clean(
+    frame: pd.DataFrame,
+    calendar_csv: str | Path,
+    *,
+    expected_stores: set[str] | None = None,
+) -> dict[str, Any]:
+    """Kiểm tra chỉ đọc: schema, khóa, khớp lịch, liên tục trong từng id (logic notebook, ô 6).
+
+    Trả về bảng mô tả phạm vi + kết quả kiểm tra; ném ValueError nếu có lỗi.
+    """
+    cols = [c for c in frame.columns if c != "revenue"]  # revenue do EDA tự tạo sau khi đọc
+    actual = {c: str(frame[c].dtype) for c in cols}
+    errors = []
+    if set(actual) != set(EXPECTED_CLEAN_DTYPES):
+        errors.append(
+            f"Schema lệch – thiếu {sorted(set(EXPECTED_CLEAN_DTYPES) - set(actual))}, "
+            f"thừa {sorted(set(actual) - set(EXPECTED_CLEAN_DTYPES))}"
+        )
+    for c, exp in EXPECTED_CLEAN_DTYPES.items():
+        if c in actual and not actual[c].startswith(exp):
+            errors.append(f"Kiểu dữ liệu `{c}` = {actual[c]}, kỳ vọng {exp}")
+
+    stores = sorted(map(str, frame["store_id"].unique()))
+    per_id = frame.groupby("id", observed=True)["d_num"].agg(["min", "max", "size", "nunique"])
+    cal = pd.read_csv(calendar_csv, usecols=["d", "date"], parse_dates=["date"])
+    cal["d_num"] = cal["d"].str[2:].astype(int)
+    pairs = frame[["d_num", "date"]].drop_duplicates().astype({"d_num": int})
+    merged = pairs.merge(cal[["d_num", "date"]], on="d_num", how="left", suffixes=("", "_cal"))
+
+    scope = {
+        "Số dòng": len(frame),
+        "Số cột (không tính revenue)": len(cols),
+        "Số chuỗi id": frame["id"].nunique(),
+        "Số item_id": frame["item_id"].nunique(),
+        "Cửa hàng": stores,
+        "Bang": sorted(map(str, frame["state_id"].unique())),
+        "Ngày min → max": f"{frame['date'].min().date()} → {frame['date'].max().date()}",
+        "d_num min → max": f"{int(frame['d_num'].min())} → {int(frame['d_num'].max())}",
+        "Số ngày khác nhau": int(frame["d_num"].nunique()),
+        "Hậu tố id": sorted({str(s).rsplit('_', 1)[-1] for s in frame["id"].unique()}),
+    }
+    checks = {
+        "Trùng khoá (id, d_num)": int(frame.duplicated(["id", "d_num"]).sum()),
+        "d_num ↔ date lệch calendar.csv": int((merged["date"] != merged["date_cal"]).sum()),
+        "Chuỗi có ngày khuyết bên trong (theo id)": int((per_id["max"] - per_id["min"] + 1 != per_id["size"]).sum()),
+        "Ô NaN": int(frame[[c for c in EXPECTED_CLEAN_DTYPES if c in frame]].isna().sum().sum()),
+    }
+    errors += [f"{k}: {v}" for k, v in checks.items() if v != 0]
+    if expected_stores is not None and set(stores) != set(expected_stores):
+        errors.append(f"Cửa hàng {stores} khác expected_stores {sorted(expected_stores)}")
+    if errors:
+        raise ValueError("sales_clean.parquet không đạt kiểm tra:\n  - " + "\n  - ".join(errors))
+    return {**scope, **checks}
+
+
+def last_window_boundaries(df: pd.DataFrame, *, horizon: int = HORIZON_DAYS) -> tuple[int, int, int]:
+    """Mốc chia tập tương đối như notebook (ô 20): Test = `horizon` ngày cuối, Valid = `horizon` ngày trước đó.
+
+    Trả về (train_max_d, valid_max_d, test_max_d) để truyền vào `split_temporal_datasets`.
+    """
+    last_d = int(df["d_num"].max())
+    test_start = last_d - horizon + 1
+    valid_start = test_start - horizon
+    return valid_start - 1, test_start - 1, last_d
+
+
+def validate_split_outputs(
+    train_df: pd.DataFrame, valid_df: pd.DataFrame, test_df: pd.DataFrame
+) -> list[dict[str, Any]]:
+    """Kiểm tra cả 3 tập trước khi lưu (logic notebook, ô 20). Trả về bảng audit từng tập."""
+    derived_features = [c for c in train_df.columns if c not in ([TARGET_COL] + META_COLS)]
+    if TARGET_COL in derived_features:
+        raise ValueError("LỖI NGHIÊM TRỌNG: Biến mục tiêu sales bị lọt vào FEATURE_COLS!")
+    if len(derived_features) != 48:
+        raise ValueError(f"Kỳ vọng 48 cột đặc trưng, nhận được {len(derived_features)}")
+    if derived_features != FEATURE_COLS:
+        raise ValueError("Thứ tự/tên cột đặc trưng khác FEATURE_COLS của module.")
+    if not (train_df["d_num"].max() < valid_df["d_num"].min() and valid_df["d_num"].max() < test_df["d_num"].min()):
+        raise ValueError("Ba tập bị chồng lấn ngày.")
+    if not (list(train_df.columns) == list(valid_df.columns) == list(test_df.columns)):
+        raise ValueError("Ba tập không cùng schema.")
+
+    rows = []
+    for split_name, part in (("train.parquet", train_df), ("valid.parquet", valid_df), ("test.parquet", test_df)):
+        num_cols = part.select_dtypes(include=[np.number]).columns
+        nan_cnt = int(part.isna().sum().sum())
+        inf_cnt = int(np.isinf(part[num_cols].to_numpy()).sum())
+        if nan_cnt or inf_cnt:
+            raise ValueError(f"{split_name} có {nan_cnt} ô NaN và {inf_cnt} ô Inf!")
+        rows.append({
+            "Tập dữ liệu": split_name,
+            "Số dòng": len(part),
+            "Số cột": part.shape[1],
+            "Số chuỗi id": int(part["id"].nunique()),
+            "d_num (min → max)": f"d_{int(part['d_num'].min())} → d_{int(part['d_num'].max())}",
+            "Ngày (min → max)": f"{part['date'].min().date()} → {part['date'].max().date()}",
+            "Số ngày": int(part["d_num"].nunique()),
+            "Số ô NaN": nan_cnt,
+            "Số ô Inf": inf_cnt,
+        })
+    return rows
+
+
+def write_splits(splits: dict[str, pd.DataFrame], out_dir: str | Path) -> dict[str, Path]:
+    """Ghi 3 tập ra parquet. Ghi vào file tạm rồi đổi tên để không bao giờ để lại file ghi dở."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    for name, frame in splits.items():
+        final = out_dir / SPLIT_FILENAMES[name]
+        tmp = final.with_suffix(".parquet.tmp")
+        frame.to_parquet(tmp, index=False)
+        os.replace(tmp, final)
+        paths[name] = final
+    return paths
+
+
+def run_feature_pipeline(
+    root: str | Path | None = None,
+    *,
+    out_dir: str | Path | None = None,
+    expected_stores: set[str] | None = None,
+) -> dict[str, Any]:
+    """Toàn bộ bước Feature Engineering của notebook, chạy được không cần notebook.
+
+    sales_clean.parquet → kiểm tra đầu vào → 48 đặc trưng → bỏ warm-up + ép category
+    → chia Train/Valid/Test (28 ngày cuối / 28 ngày trước đó) → kiểm tra → ghi parquet.
+    """
+    from src.data.prepare_data import find_project_root
+
+    root = find_project_root(Path(root) if root is not None else None)
+    processed = root / "data" / "processed"
+    out_dir = Path(out_dir) if out_dir is not None else processed
+    t0 = time.time()
+
+    df = pd.read_parquet(processed / "sales_clean.parquet")
+    df = df.sort_values(["id", "d_num"]).reset_index(drop=True)
+    input_report = validate_sales_clean(df, root / "data" / "calendar.csv", expected_stores=expected_stores)
+
+    n_before = len(df)
+    features = build_feature_matrix(df)
+    del df
+    train_max_d, valid_max_d, test_max_d = last_window_boundaries(features)
+    train_df, valid_df, test_df = split_temporal_datasets(
+        features, train_max_d=train_max_d, valid_max_d=valid_max_d, test_max_d=test_max_d
+    )
+    splits = {
+        "train": train_df.reset_index(drop=True),
+        "valid": valid_df.reset_index(drop=True),
+        "test": test_df.reset_index(drop=True),
+    }
+    audit = validate_split_outputs(splits["train"], splits["valid"], splits["test"])
+    paths = write_splits(splits, out_dir)
+    return {
+        "input_report": input_report,
+        "rows_before_warmup": n_before,
+        "rows_dropped_warmup": n_before - len(features),
+        "boundaries": {"train_max_d": train_max_d, "valid_max_d": valid_max_d, "test_max_d": test_max_d},
+        "split_audit": audit,
+        "outputs": {k: str(v) for k, v in paths.items()},
+        "seconds": round(time.time() - t0, 1),
+    }
+
+
+def _main() -> None:
+    parser = argparse.ArgumentParser(description="Tạo 48 đặc trưng và ghi train/valid/test.parquet từ sales_clean.parquet.")
+    parser.add_argument("--out-dir", default=None, help="Thư mục ghi kết quả (mặc định data/processed)")
+    parser.add_argument("--stores", default=None, help="Khóa phạm vi cửa hàng, vd CA_1 (mặc định: không khóa)")
+    args = parser.parse_args()
+    stores = set(args.stores.split(",")) if args.stores else None
+    report = run_feature_pipeline(out_dir=args.out_dir, expected_stores=stores)
+    for row in report["split_audit"]:
+        print(row)
+    print(f"Bỏ {report['rows_dropped_warmup']:,} dòng warm-up; mốc chia {report['boundaries']}; {report['seconds']}s")
+    print("Đã ghi:", report["outputs"])
+
+
+if __name__ == "__main__":
+    _main()
